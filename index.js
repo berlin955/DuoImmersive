@@ -56,6 +56,9 @@
     html[data-duo-full] body .screen .home .today-page {padding-top:58px!important}
     html[data-duo-full] body .screen .home .home-page {padding-top:54px!important}
   }
+  html[data-duo-rail] body .screen .home .phone-dock {display:none!important}
+  html[data-duo-rail] body .screen .home .home-page {padding-bottom:36px!important}
+  html[data-duo-rail] body .screen .home .dots {margin:0!important}
   `;
   let enabled=false, session=null;
   let compatibility=false;
@@ -65,8 +68,8 @@
     if(!target || document.getElementById(id+'-controls')) return;
     const box=document.createElement('div');
     box.id=id+'-controls';
-    box.innerHTML='<div style="padding:10px 4px"><b>Duo 1.8.0 · 独立入口</b><button type="button" class="menu_button" style="width:auto">全屏打开 Duo</button><button type="button" class="menu_button" style="width:auto" data-window>窗口打开 Duo</button><label class="checkbox_label"><input type="checkbox">后台黑屏兼容模式（切后台退出全屏）</label><small role="status"></small></div>';
-    function launchDuo(wantFull){
+    box.innerHTML='<div style="padding:10px 4px"><b>Duo 1.9.0 · 独立入口</b><button type="button" class="menu_button" style="width:auto">全屏打开 Duo</button><button type="button" class="menu_button" style="width:auto" data-window>窗口打开 Duo</button><button type="button" class="menu_button" style="width:auto" data-native>原生侧栏（试用）</button><label class="checkbox_label"><input type="checkbox">后台黑屏兼容模式（切后台退出全屏）</label><small role="status"></small></div>';
+    function launchDuo(wantFull,native=false){
       const status=box.querySelector('small');
       status.textContent='';
       const launch=document.getElementById('sttts-open');
@@ -80,7 +83,7 @@
       const observer=new MutationObserver(records=>{
         if(session?.observer===observer && (!dialog.open || records.some(r=>r.oldValue!==null)))reset();
       });
-      session={frame,dialog,observer};
+      session={frame,dialog,observer,native};
       enabled=true;
       observer.observe(dialog,{attributes:true,attributeFilter:['open'],attributeOldValue:true});
       frame.addEventListener('load',loadFrame);
@@ -89,19 +92,92 @@
     }
     box.querySelector("button").onclick=()=>launchDuo(true);
     box.querySelector("[data-window]").onclick=()=>launchDuo(false);
+    box.querySelector('[data-native]').onclick=()=>launchDuo(false,true);
     const opt=box.querySelector('input');
     opt.checked=compatibility;
     opt.onchange=()=>{compatibility=opt.checked;try{localStorage.setItem(id+'-compat',compatibility?'1':'0');}catch{}};
     target.prepend(box);
   }
+  // TauriTavern mirrors top-level drawers into its WKWebView host's bar.
+  function clearRail(s){
+    const rail=s.rail;
+    if(!rail)return;
+    s.rail=null;
+    rail.obs.disconnect();
+    rail.dom.disconnect();
+    rail.doc.documentElement.removeAttribute('data-duo-rail');
+    for(const node of rail.nodes)node.remove();
+    rail.restore();
+  }
+  function installRail(s,d){
+    if(!s.native || s.rail?.doc===d)return;
+    clearRail(s);
+    const root=document.documentElement;
+    const rail=s.rail={doc:d,nodes:[],restore:()=>{}};
+    const refresh=()=>{
+      if(session!==s || s.rail!==rail)return;
+      const holder=document.getElementById('top-settings-holder');
+      const dock=[...d.querySelectorAll('.phone-dock .app-icon[data-app]')];
+      const side=['right','left'].includes(root.dataset.ttDrawerBar);
+      const valid=side && holder && dock.length===4;
+      const keys=valid?dock.map(b=>b.dataset.app).join('|'):'';
+      if(keys===rail.keys && holder===rail.holder)return;
+      rail.keys=keys;rail.holder=holder;
+      d.documentElement.removeAttribute('data-duo-rail');
+      for(const n of rail.nodes)n.remove();
+      rail.nodes=[];
+      rail.restore();
+      rail.restore=()=>{};
+      if(!valid)return;
+      // ST-iPhonie skips rendering the covered host. Keep it visually hidden
+      // and untouchable, but let the drawer publisher find its children.
+      const cover=holder.closest('[data-sttts-panel-hidden="1"]');
+      if(cover && cover.style.getPropertyValue('content-visibility')==='hidden'){
+        const priority=cover.style.getPropertyPriority('content-visibility');
+        cover.style.setProperty('content-visibility','visible','important');
+        rail.restore=()=>{
+          if(cover.hasAttribute('data-sttts-panel-hidden') && cover.style.getPropertyValue('content-visibility')==='visible')
+            cover.style.setProperty('content-visibility','hidden',priority);
+        };
+      }
+      for(const [i,b] of dock.entries()){
+        const drawer=document.createElement('div');
+        drawer.id='duo-native-'+i;
+        drawer.className='drawer';
+        drawer.innerHTML='<div class="drawer-toggle drawer-header"><div class="drawer-icon closedIcon"></div></div>';
+        const icon=drawer.querySelector('.drawer-icon');
+        icon.title=(i+1)+' · '+(b.querySelector('.app-label')?.textContent||b.dataset.app);
+        drawer.addEventListener('click',e=>{
+          e.stopImmediatePropagation();
+          if(session!==s || !s.dialog.open || document.querySelector(':modal'))return;
+          const win=s.frame.contentWindow;
+          if(typeof win.stTtsOpenApp==='function')win.stTtsOpenApp(b.dataset.app);
+          else if(b.isConnected)b.click();
+        },true);
+        rail.nodes.push(drawer);
+      }
+      holder.prepend(...rail.nodes);
+      if(rail.nodes.every(n=>n.checkVisibility?.())){
+        d.documentElement.setAttribute('data-duo-rail','');
+      }
+    };
+    rail.obs=new MutationObserver(refresh);
+    rail.obs.observe(root,{attributes:true,attributeFilter:['data-tt-drawer-bar']});
+    rail.dom=new MutationObserver(records=>{
+      if(records.some(r=>r.target.closest?.('.phone-dock') || [...r.addedNodes].some(n=>n.nodeType===1 && (n.matches('.phone-dock')||n.querySelector('.phone-dock')))))refresh();
+    });
+    rail.dom.observe(d.documentElement,{childList:true,subtree:true});
+    refresh();
+  }
   function loadFrame(){if(session)apply(session.frame);}
   function onDate(e){
-    if(enabled && !active() && e.target.closest?.('.home .clock-block .home-date')) enter(session.frame);
+    if(enabled && !session?.native && !active() && e.target.closest?.('.home .clock-block .home-date')) enter(session.frame);
   }
   function reset(){
     if(!session)return;
     const {frame,observer,doc}=session;
     enabled=false;
+    clearRail(session);
     clearRecovery(session);
     session=null;
     observer.disconnect();
@@ -174,6 +250,7 @@
       sheet.id=id;sheet.textContent=inner;d.head.append(sheet);
     }
     syncFull();
+    installRail(session,d);
   }
   function discover(){
     mount();
