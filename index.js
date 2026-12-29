@@ -26,9 +26,35 @@
     min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;
   }
   html body #root .stage .device {flex:1 1 auto!important;aspect-ratio:auto!important}
-  @media (max-aspect-ratio: 4/5) and (max-width: 540px) {
-    html[data-duo-full] body .screen .home .home-close {right:max(18vw,env(safe-area-inset-right,0px))!important}
-    html[data-duo-full] body .screen .today-top {margin-right:18vw!important}
+  /* Reserve space inside each page, preserving the original scroll snap width. */
+  @media (max-width:540px) and (max-aspect-ratio:4/5) and (min-height:400px),
+         (orientation:landscape) and (min-width:541px) and (min-height:320px) {
+    html body .screen .home {--rail:min(16vw,74px,15vh);--gap:min(2.4vw,12px);--side:calc(var(--rail) + 2 * var(--gap));--tile:min(10.4vw,46px,10vh)}
+    html body .screen .home .home-page,html body .screen .home .today-page {
+      box-sizing:border-box!important;padding-right:var(--side)!important;padding-top:max(44px,env(safe-area-inset-top,0px))!important;padding-bottom:38px!important
+    }
+    html body .screen .home .today-page {padding-left:10px!important}
+    html body .screen .home .today-top {margin-right:4px!important}
+    html body .screen .home .apps-grid {grid-template-columns:repeat(4,minmax(0,1fr))!important;padding-inline:2vw!important;column-gap:0!important;row-gap:clamp(10px,2vh,18px)!important}
+    html body .screen .home .apps-grid .icon-tile {width:min(13vw,60px)!important;height:min(13vw,60px)!important;border-radius:30%!important}
+    html body .screen .home .app-label {max-width:100%;overflow:hidden;text-overflow:ellipsis}
+    html body .screen .home .widgets {padding-inline:2vw;gap:2vw;grid-template-columns:repeat(2,minmax(0,1fr))}
+    html body .screen .home .widget {min-width:0;padding-inline:8px;overflow:hidden}
+    html body .screen .home .home-foot {height:28px!important;overflow:visible!important;pointer-events:none!important}
+    html body .screen .home .dots {margin-right:var(--side)}
+    html body .screen .home .phone-dock {
+      position:absolute!important;right:var(--gap)!important;bottom:23vh!important;
+      width:var(--rail)!important;height:40vh!important;box-sizing:border-box!important;
+      display:grid!important;grid-template-columns:1fr!important;grid-template-rows:repeat(4,minmax(0,1fr))!important;
+      gap:0!important;place-items:stretch!important;padding:1vh 0!important;margin:0!important;border-radius:calc(var(--rail)*.35)!important
+    }
+    html body .screen .home:not([data-today]) .phone-dock {pointer-events:auto!important}
+    html body .screen .home .phone-dock .app-icon {min-height:0!important;height:100%!important;width:100%!important;justify-content:center!important;padding:0!important}
+    html body .screen .home .phone-dock .icon-tile {width:min(var(--tile),9vh)!important;height:min(var(--tile),9vh)!important;border-radius:25%!important}
+    html body .screen .home .phone-dock .icon-tile svg {max-width:85%;max-height:85%}
+    html body .screen .home .home-close {right:var(--side)!important;top:4px!important}
+    html[data-duo-full] body .screen .home .today-page {padding-top:58px!important}
+    html[data-duo-full] body .screen .home .home-page {padding-top:54px!important}
   }
   `;
   let enabled = true;
@@ -38,11 +64,11 @@
     if (!target || document.getElementById(id+'-controls')) return;
     const box = document.createElement('div');
     box.id = id+'-controls';
-    box.innerHTML = '<div style="padding:10px 4px"><b>Duo 沉浸模式 · 1.4.0</b><label class="checkbox_label"><input type="checkbox">铺满窗口并隐藏横条</label><button type="button" class="menu_button" style="width:auto">全屏打开小手机</button><small role="status"></small></div>';
+    box.innerHTML = '<div style="padding:10px 4px"><b>Duo 沉浸模式 · 1.5.0</b><label class="checkbox_label"><input type="checkbox">铺满窗口并隐藏横条</label><button type="button" class="menu_button" style="width:auto">打开小手机（窗口铺满）</button><small role="status"></small></div>';
     const check = box.querySelector('input');
     check.checked = enabled;
     const button = box.querySelector("button");
-    const syncButton = () => {button.textContent=enabled?"全屏打开小手机":"打开小手机";};
+    const syncButton = () => {button.textContent=enabled?"打开小手机（窗口铺满）":"打开小手机";};
     syncButton();
     check.onchange = () => {
       enabled = check.checked;
@@ -56,9 +82,6 @@
       const launch = document.getElementById('sttts-open');
       if (launch) {
         launch.click();
-        const f=document.querySelector('#sttts-panel iframe');
-        if(!enabled)return;
-        if(f) enter(f); else box.querySelector('small').textContent='请在小手机首页点日期切换全屏';
       }
       else box.querySelector('small').textContent='未找到原版入口，请检查 ST-iPhonie 是否启用。';
     };
@@ -141,7 +164,7 @@
       const onOpen=()=>{
         if(!dialog.open)return;
         settle();
-        if(navigator.userActivation?.isActive)enter(frame);
+
       };
       new MutationObserver(onOpen).observe(dialog,{attributes:true,attributeFilter:['open']});
       onOpen();
@@ -152,9 +175,11 @@
   }
   function fit() {
     if (!enabled) { style.textContent = ""; return; }
+    if(document.hidden)return;
     const v = window.visualViewport;
     const use = v && Math.abs(v.scale - 1) < .01 && v.width && v.height;
     const [x,y,w,h] = use ? [v.offsetLeft,v.offsetTop,v.width,v.height] : [0,0,innerWidth,innerHeight];
+    if(!(w>0 && h>0))return;
     style.textContent = `
     html body #sttts-panel[open] {box-sizing:border-box!important;min-width:0!important;min-height:0!important;scale:none!important;
       position:fixed!important;left:${x}px!important;top:${y}px!important;
@@ -180,5 +205,20 @@
   window.visualViewport?.addEventListener("resize",fit);
   window.visualViewport?.addEventListener("scroll",fit);
   for(const event of ['fullscreenchange','webkitfullscreenchange']) document.addEventListener(event,()=>{syncFull();settle();});
+  let suspended=false;
+  function leaveOwnFullscreen(){
+    const f=document.querySelector('#sttts-panel iframe');
+    if(f && active()===f)toggle(f);
+  }
+  function suspend(){suspended=true;leaveOwnFullscreen();}
+  function resume(){
+    if(document.hidden)return;
+    if(suspended)leaveOwnFullscreen();
+    suspended=false;
+    discover();syncFull();settle();
+  }
+  document.addEventListener('visibilitychange',()=>document.hidden?suspend():resume());
+  window.addEventListener('pagehide',suspend);
+  window.addEventListener('pageshow',resume);
   discover(); fit();
 })();
