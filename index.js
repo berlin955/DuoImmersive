@@ -14,6 +14,17 @@
   html body .screen .pull-tab {display:block!important}
   html body .screen :is(.pull-tab,.home-indicator) {opacity:0!important}
   html body .screen :is(.pull-tab,.home-indicator):is(:active,:focus-visible) {opacity:1!important}
+  html body .screen .home .home-close {z-index:10!important}
+  html body .screen .today-top {margin-right:44px!important;min-width:0}
+  html body .screen .today-search {min-width:0}
+  html body .screen .today-page:not([data-editing]) .tw:has(.tw-ring.none) {display:none!important}
+  html body .screen .today-page:not([data-editing]) .today-grid:has(.tw-ring.none):not(:has(.tw[data-size=s] ~ .tw[data-size=s] ~ .tw[data-size=s])) .tw[data-size=s]:not(:has(.tw-ring.none)) {grid-column:span 2}
+  html[data-duo-full] body .screen .today-page {padding-top:max(58px,env(safe-area-inset-top,0px))!important}
+  html[data-duo-full] body .screen .home .home-close {right:max(14px,env(safe-area-inset-right,0px))!important}
+  @media (orientation:portrait) and (max-width:540px) {
+    html[data-duo-full] body .screen .home .home-close {right:12px!important}
+    html[data-duo-full] body .stage {box-sizing:border-box;padding-right:max(16.5vw,env(safe-area-inset-right,0px))!important}
+  }
   `;
   let enabled = true;
   try { enabled = localStorage.getItem(id) !== 'off'; } catch {}
@@ -22,11 +33,17 @@
     if (!target || document.getElementById(id+'-controls')) return;
     const box = document.createElement('div');
     box.id = id+'-controls';
-    box.innerHTML = '<div style="padding:10px 4px"><b>Duo 沉浸模式 · 1.2.1</b><label class="checkbox_label"><input type="checkbox">铺满窗口并隐藏横条</label><button type="button" class="menu_button" style="width:auto">全屏打开小手机</button><small role="status"></small></div>';
+    box.innerHTML = '<div style="padding:10px 4px"><b>Duo 沉浸模式 · 1.3.0</b><label class="checkbox_label"><input type="checkbox">铺满窗口并隐藏横条</label><button type="button" class="menu_button" style="width:auto">全屏打开小手机</button><small role="status"></small></div>';
     const check = box.querySelector('input');
     check.checked = enabled;
+    const button = box.querySelector("button");
+    const syncButton = () => {button.textContent=enabled?"全屏打开小手机":"打开小手机";};
+    syncButton();
     check.onchange = () => {
       enabled = check.checked;
+      syncButton();
+      const f=document.querySelector('#sttts-panel iframe');
+      if(!enabled && f && active()===f) toggle(f);
       try { localStorage.setItem(id,enabled?'on':'off'); } catch {}
       fit(); discover();
     };
@@ -35,6 +52,7 @@
       if (launch) {
         launch.click();
         const f=document.querySelector('#sttts-panel iframe');
+        if(!enabled)return;
         if(f) toggle(f); else box.querySelector('small').textContent='请在小手机首页点日期切换全屏';
       }
       else box.querySelector('small').textContent='未找到原版入口，请检查 ST-iPhonie 是否启用。';
@@ -61,13 +79,23 @@
       if(active())return note(f,'请先退出其他全屏');
       const request=f.requestFullscreen||f.webkitRequestFullscreen;
       if(!request)return note(f,'此版本未提供元素全屏接口');
-      const before=Math.round(f.getBoundingClientRect().height);
+      entered.delete(f);
       await request.call(f);
+      syncFull();
       setTimeout(()=>{
         if(!f.closest('dialog[open]'))return;
-        note(f,active()===f?'全屏已开启 · 高度 '+before+' → '+Math.round(f.getBoundingClientRect().height)+' · 点日期退出':'未进入全屏，请点首页日期重试');
+        syncFull();
+        if(active()!==f && !entered.has(f)) note(f,'未进入全屏，请点首页日期重试');
       },700);
     }catch(e){note(f,'全屏请求失败 '+e.name+'，请点首页日期重试');}
+  }
+  const entered=new WeakSet();
+  function syncFull(){
+    const f=document.querySelector('#sttts-panel iframe');
+    if(!f)return;
+    const full=active()===f;
+    if(full) entered.add(f);
+    f.contentDocument?.documentElement?.toggleAttribute('data-duo-full',enabled && full);
   }
   const bound=new WeakSet();
   const seen = new WeakSet();
@@ -75,10 +103,11 @@
     try {
       const d = frame.contentDocument;
       if (!d?.head) return;
+      syncFull();
       if(!bound.has(d)){
         bound.add(d);
         d.addEventListener('click',e=>{
-          if(enabled && e.target.closest?.('.home-date')) toggle(frame);
+          if(enabled && e.target.closest?.('.home .clock-block .home-date')) toggle(frame);
         },true);
       }
       const prev = d.getElementById(id);
@@ -119,8 +148,9 @@
     if(records.some(r=>Array.from(r.addedNodes).some(n=>n.nodeType===1 && (n.matches('#extensions_settings,#sttts-panel,iframe') || n.querySelector('#extensions_settings,#sttts-panel'))))) discover();
   }).observe(document.body,{childList:true,subtree:true});
   window.addEventListener("resize",fit);
+  window.addEventListener("orientationchange",()=>setTimeout(fit,300));
   window.visualViewport?.addEventListener("resize",fit);
   window.visualViewport?.addEventListener("scroll",fit);
-  for(const event of ['fullscreenchange','webkitfullscreenchange']) document.addEventListener(event,fit);
+  for(const event of ['fullscreenchange','webkitfullscreenchange']) document.addEventListener(event,()=>{syncFull();fit();});
   discover(); fit();
 })();
