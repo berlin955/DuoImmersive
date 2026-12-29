@@ -10,10 +10,10 @@
   html body .device .screen {border-radius:0!important}
   html body .stage .stage-bar,html body .stage .statusbar,html body .stage .power-key {display:none!important}
   html body .screen .island:not([data-active]) {display:none!important}
-  html body .screen .home .home-close {display:grid!important;top:calc(env(safe-area-inset-top,0px) + 8px)!important}
+  html body .screen .home .home-close {display:grid!important;opacity:1!important;top:calc(env(safe-area-inset-top,0px) + 8px)!important}
   html body .screen .pull-tab {display:block!important}
-  html body .screen :is(.home-close,.pull-tab,.home-indicator) {opacity:0!important}
-  html body .screen :is(.home-close,.pull-tab,.home-indicator):is(:active,:focus-visible) {opacity:1!important}
+  html body .screen :is(.pull-tab,.home-indicator) {opacity:0!important}
+  html body .screen :is(.pull-tab,.home-indicator):is(:active,:focus-visible) {opacity:1!important}
   `;
   let enabled = true;
   try { enabled = localStorage.getItem(id) !== 'off'; } catch {}
@@ -22,7 +22,7 @@
     if (!target || document.getElementById(id+'-controls')) return;
     const box = document.createElement('div');
     box.id = id+'-controls';
-    box.innerHTML = '<div style="padding:10px 4px"><b>Duo 沉浸模式 · 1.2.0</b><label class="checkbox_label"><input type="checkbox">铺满窗口并隐藏横条</label><button type="button" class="menu_button" style="width:auto">全屏打开小手机</button><small role="status"></small></div>';
+    box.innerHTML = '<div style="padding:10px 4px"><b>Duo 沉浸模式 · 1.2.1</b><label class="checkbox_label"><input type="checkbox">铺满窗口并隐藏横条</label><button type="button" class="menu_button" style="width:auto">全屏打开小手机</button><small role="status"></small></div>';
     const check = box.querySelector('input');
     check.checked = enabled;
     check.onchange = () => {
