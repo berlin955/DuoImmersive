@@ -22,7 +22,7 @@
     if (!target || document.getElementById(id+'-controls')) return;
     const box = document.createElement('div');
     box.id = id+'-controls';
-    box.innerHTML = '<div style="padding:10px 4px"><b>Duo 沉浸模式 · 1.1.0</b><label class="checkbox_label"><input type="checkbox">启用全屏并隐藏横条</label><button type="button" class="menu_button" style="width:auto">打开小手机</button><small role="status"></small></div>';
+    box.innerHTML = '<div style="padding:10px 4px"><b>Duo 沉浸模式 · 1.2.0</b><label class="checkbox_label"><input type="checkbox">铺满窗口并隐藏横条</label><button type="button" class="menu_button" style="width:auto">全屏打开小手机</button><small role="status"></small></div>';
     const check = box.querySelector('input');
     check.checked = enabled;
     check.onchange = () => {
@@ -32,16 +32,55 @@
     };
     box.querySelector('button').onclick = () => {
       const launch = document.getElementById('sttts-open');
-      if (launch) launch.click();
+      if (launch) {
+        launch.click();
+        const f=document.querySelector('#sttts-panel iframe');
+        if(f) toggle(f); else box.querySelector('small').textContent='请在小手机首页点日期切换全屏';
+      }
       else box.querySelector('small').textContent='未找到原版入口，请检查 ST-iPhonie 是否启用。';
     };
     target.prepend(box);
   }
+  const active=()=>document.fullscreenElement || document.webkitFullscreenElement;
+  function note(f,msg){
+    const label=document.querySelector('#'+id+'-controls small');
+    if(label) label.textContent=msg;
+    const d=f.contentDocument;
+    if(!d?.body)return;
+    const el=d.createElement('div');
+    el.textContent=msg;
+    el.style.cssText='position:fixed;top:18%;left:50%;transform:translateX(-50%);background:#111e;color:white;padding:10px;border-radius:12px;z-index:2147483647;pointer-events:none;width:max-content;max-width:86%;font-size:14px';
+    d.body.append(el);setTimeout(()=>el.remove(),3000);
+  }
+  async function toggle(f){
+    try{
+      if(active()===f){
+        await (document.exitFullscreen||document.webkitExitFullscreen).call(document);
+        return;
+      }
+      if(active())return note(f,'请先退出其他全屏');
+      const request=f.requestFullscreen||f.webkitRequestFullscreen;
+      if(!request)return note(f,'此版本未提供元素全屏接口');
+      const before=Math.round(f.getBoundingClientRect().height);
+      await request.call(f);
+      setTimeout(()=>{
+        if(!f.closest('dialog[open]'))return;
+        note(f,active()===f?'全屏已开启 · 高度 '+before+' → '+Math.round(f.getBoundingClientRect().height)+' · 点日期退出':'未进入全屏，请点首页日期重试');
+      },700);
+    }catch(e){note(f,'全屏请求失败 '+e.name+'，请点首页日期重试');}
+  }
+  const bound=new WeakSet();
   const seen = new WeakSet();
   function apply(frame) {
     try {
       const d = frame.contentDocument;
       if (!d?.head) return;
+      if(!bound.has(d)){
+        bound.add(d);
+        d.addEventListener('click',e=>{
+          if(enabled && e.target.closest?.('.home-date')) toggle(frame);
+        },true);
+      }
       const prev = d.getElementById(id);
       if (!enabled) { prev?.remove(); return; }
       if (prev) return;
@@ -57,6 +96,7 @@
     if (!frame) return;
     if (seen.has(frame)) { apply(frame); return; }
     seen.add(frame);
+    frame.closest('dialog')?.addEventListener('close',()=>{if(active()===frame)toggle(frame);});
     frame.addEventListener("load", () => apply(frame));
     apply(frame);
   }
@@ -81,5 +121,6 @@
   window.addEventListener("resize",fit);
   window.visualViewport?.addEventListener("resize",fit);
   window.visualViewport?.addEventListener("scroll",fit);
+  for(const event of ['fullscreenchange','webkitfullscreenchange']) document.addEventListener(event,fit);
   discover(); fit();
 })();
