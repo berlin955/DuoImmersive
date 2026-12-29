@@ -1,11 +1,11 @@
 {
-  "display_name": "Duo 1.4.0 · 沉浸模式",
+  "display_name": "Duo 1.5.0 · 沉浸模式",
   "loading_order": 999,
   "requires": [],
   "optional": [],
   "js": "index.js",
   "css": "",
   "author": "Duo Immersive",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "homePage": "https://github.com/berlin955/DuoImmersive"
 }
