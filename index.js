@@ -21,9 +21,14 @@
   html body .screen .today-page:not([data-editing]) .today-grid:has(.tw-ring.none):not(:has(.tw[data-size=s] ~ .tw[data-size=s] ~ .tw[data-size=s])) .tw[data-size=s]:not(:has(.tw-ring.none)) {grid-column:span 2}
   html[data-duo-full] body .screen .today-page {padding-top:max(58px,env(safe-area-inset-top,0px))!important}
   html[data-duo-full] body .screen .home .home-close {right:max(14px,env(safe-area-inset-right,0px))!important}
-  @media (orientation:portrait) and (max-width:540px) {
-    html[data-duo-full] body .screen .home .home-close {right:12px!important}
-    html[data-duo-full] body .stage {box-sizing:border-box;padding-right:max(16.5vw,env(safe-area-inset-right,0px))!important}
+  html,html body,html body #root,html body #root .stage,html body #root .stage .device,html body #root .device .screen {
+    box-sizing:border-box!important;width:100%!important;height:100%!important;
+    min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;
+  }
+  html body #root .stage .device {flex:1 1 auto!important;aspect-ratio:auto!important}
+  @media (max-aspect-ratio: 4/5) and (max-width: 540px) {
+    html[data-duo-full] body .screen .home .home-close {right:max(18vw,env(safe-area-inset-right,0px))!important}
+    html[data-duo-full] body .screen .today-top {margin-right:18vw!important}
   }
   `;
   let enabled = true;
@@ -33,7 +38,7 @@
     if (!target || document.getElementById(id+'-controls')) return;
     const box = document.createElement('div');
     box.id = id+'-controls';
-    box.innerHTML = '<div style="padding:10px 4px"><b>Duo 沉浸模式 · 1.3.0</b><label class="checkbox_label"><input type="checkbox">铺满窗口并隐藏横条</label><button type="button" class="menu_button" style="width:auto">全屏打开小手机</button><small role="status"></small></div>';
+    box.innerHTML = '<div style="padding:10px 4px"><b>Duo 沉浸模式 · 1.4.0</b><label class="checkbox_label"><input type="checkbox">铺满窗口并隐藏横条</label><button type="button" class="menu_button" style="width:auto">全屏打开小手机</button><small role="status"></small></div>';
     const check = box.querySelector('input');
     check.checked = enabled;
     const button = box.querySelector("button");
@@ -53,7 +58,7 @@
         launch.click();
         const f=document.querySelector('#sttts-panel iframe');
         if(!enabled)return;
-        if(f) toggle(f); else box.querySelector('small').textContent='请在小手机首页点日期切换全屏';
+        if(f) enter(f); else box.querySelector('small').textContent='请在小手机首页点日期切换全屏';
       }
       else box.querySelector('small').textContent='未找到原版入口，请检查 ST-iPhonie 是否启用。';
     };
@@ -70,6 +75,10 @@
     el.style.cssText='position:fixed;top:18%;left:50%;transform:translateX(-50%);background:#111e;color:white;padding:10px;border-radius:12px;z-index:2147483647;pointer-events:none;width:max-content;max-width:86%;font-size:14px';
     d.body.append(el);setTimeout(()=>el.remove(),3000);
   }
+  const pending = new WeakSet();
+  function enter(f){
+    if(enabled && !active() && !pending.has(f)) toggle(f);
+  }
   async function toggle(f){
     try{
       if(active()===f){
@@ -80,7 +89,9 @@
       const request=f.requestFullscreen||f.webkitRequestFullscreen;
       if(!request)return note(f,'此版本未提供元素全屏接口');
       entered.delete(f);
-      await request.call(f);
+      if(pending.has(f)) return;
+      pending.add(f);
+      try { await request.call(f); } finally { pending.delete(f); }
       syncFull();
       setTimeout(()=>{
         if(!f.closest('dialog[open]'))return;
@@ -107,7 +118,7 @@
       if(!bound.has(d)){
         bound.add(d);
         d.addEventListener('click',e=>{
-          if(enabled && e.target.closest?.('.home .clock-block .home-date')) toggle(frame);
+          if(enabled && !active() && e.target.closest?.('.home .clock-block .home-date')) enter(frame);
         },true);
       }
       const prev = d.getElementById(id);
@@ -125,6 +136,16 @@
     if (!frame) return;
     if (seen.has(frame)) { apply(frame); return; }
     seen.add(frame);
+    const dialog=frame.closest('dialog');
+    if(dialog && dialog.nodeType===1){
+      const onOpen=()=>{
+        if(!dialog.open)return;
+        settle();
+        if(navigator.userActivation?.isActive)enter(frame);
+      };
+      new MutationObserver(onOpen).observe(dialog,{attributes:true,attributeFilter:['open']});
+      onOpen();
+    }
     frame.closest('dialog')?.addEventListener('close',()=>{if(active()===frame)toggle(frame);});
     frame.addEventListener("load", () => apply(frame));
     apply(frame);
@@ -135,22 +156,29 @@
     const use = v && Math.abs(v.scale - 1) < .01 && v.width && v.height;
     const [x,y,w,h] = use ? [v.offsetLeft,v.offsetTop,v.width,v.height] : [0,0,innerWidth,innerHeight];
     style.textContent = `
-    #sttts-panel[open] {
+    html body #sttts-panel[open] {box-sizing:border-box!important;min-width:0!important;min-height:0!important;scale:none!important;
       position:fixed!important;left:${x}px!important;top:${y}px!important;
       right:auto!important;bottom:auto!important;width:${w}px!important;height:${h}px!important;
       margin:0!important;padding:0!important;max-width:none!important;max-height:none!important;
       border-radius:0!important;transform:none!important;translate:none!important;
     }
-    #sttts-panel[open] iframe {width:100%!important;height:100%!important;transform:none!important}
+    html body #sttts-panel[open] > iframe {max-width:none!important;max-height:none!important;min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;width:100%!important;height:100%!important;transform:none!important}
     `;
   }
   new MutationObserver(records => {
     if(records.some(r=>Array.from(r.addedNodes).some(n=>n.nodeType===1 && (n.matches('#extensions_settings,#sttts-panel,iframe') || n.querySelector('#extensions_settings,#sttts-panel'))))) discover();
   }).observe(document.body,{childList:true,subtree:true});
-  window.addEventListener("resize",fit);
-  window.addEventListener("orientationchange",()=>setTimeout(fit,300));
+  let timer;
+  function settle(){
+    fit();
+    clearTimeout(timer);
+    timer=setTimeout(()=>{syncFull();fit();},320);
+  }
+  if(typeof ResizeObserver==='function')new ResizeObserver(settle).observe(document.documentElement);
+  window.addEventListener("resize",settle);
+  window.addEventListener("orientationchange",settle);
   window.visualViewport?.addEventListener("resize",fit);
   window.visualViewport?.addEventListener("scroll",fit);
-  for(const event of ['fullscreenchange','webkitfullscreenchange']) document.addEventListener(event,()=>{syncFull();fit();});
+  for(const event of ['fullscreenchange','webkitfullscreenchange']) document.addEventListener(event,()=>{syncFull();settle();});
   discover(); fit();
 })();
