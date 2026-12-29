@@ -57,38 +57,55 @@
     html[data-duo-full] body .screen .home .home-page {padding-top:54px!important}
   }
   `;
-  let enabled = true;
-  try { enabled = localStorage.getItem(id) !== 'off'; } catch {}
-  function mount() {
-    const target = document.querySelector('#extensions_settings');
-    if (!target || document.getElementById(id+'-controls')) return;
-    const box = document.createElement('div');
-    box.id = id+'-controls';
-    box.innerHTML = '<div style="padding:10px 4px"><b>Duo 沉浸模式 · 1.5.0</b><label class="checkbox_label"><input type="checkbox">铺满窗口并隐藏横条</label><button type="button" class="menu_button" style="width:auto">打开小手机（窗口铺满）</button><small role="status"></small></div>';
-    const check = box.querySelector('input');
-    check.checked = enabled;
-    const button = box.querySelector("button");
-    const syncButton = () => {button.textContent=enabled?"打开小手机（窗口铺满）":"打开小手机";};
-    syncButton();
-    check.onchange = () => {
-      enabled = check.checked;
-      syncButton();
-      const f=document.querySelector('#sttts-panel iframe');
-      if(!enabled && f && active()===f) toggle(f);
-      try { localStorage.setItem(id,enabled?'on':'off'); } catch {}
-      fit(); discover();
-    };
-    box.querySelector('button').onclick = () => {
-      const launch = document.getElementById('sttts-open');
-      if (launch) {
-        launch.click();
-      }
-      else box.querySelector('small').textContent='未找到原版入口，请检查 ST-iPhonie 是否启用。';
+  let enabled=false, session=null;
+  function mount(){
+    const target=document.querySelector('#extensions_settings');
+    if(!target || document.getElementById(id+'-controls')) return;
+    const box=document.createElement('div');
+    box.id=id+'-controls';
+    box.innerHTML='<div style="padding:10px 4px"><b>Duo 1.6.0 · 独立入口</b><button type="button" class="menu_button" style="width:auto">打开 Duo 沉浸版</button><small role="status"></small></div>';
+    box.querySelector('button').onclick=()=>{
+      const status=box.querySelector('small');
+      status.textContent='';
+      const launch=document.getElementById('sttts-open');
+      if(!launch){status.textContent='请先启用 ST-iPhonie';return;}
+      if(document.querySelector('#sttts-panel[open]')){status.textContent='请先关闭小手机';return;}
+      reset();
+      launch.click();
+      const frame=document.querySelector('#sttts-panel[open] > iframe');
+      if(!frame){status.textContent='未识别到小手机窗口，请检查原版是否正常打开';return;}
+      const dialog=frame.closest('dialog');
+      const observer=new MutationObserver(records=>{
+        if(session?.observer===observer && (!dialog.open || records.some(r=>r.oldValue!==null)))reset();
+      });
+      session={frame,dialog,observer};
+      enabled=true;
+      observer.observe(dialog,{attributes:true,attributeFilter:['open'],attributeOldValue:true});
+      frame.addEventListener('load',loadFrame);
+      apply(frame);settle();
     };
     target.prepend(box);
   }
+  function loadFrame(){if(session)apply(session.frame);}
+  function onDate(e){
+    if(enabled && !active() && e.target.closest?.('.home .clock-block .home-date')) enter(session.frame);
+  }
+  function reset(){
+    if(!session)return;
+    const {frame,observer,doc}=session;
+    enabled=false;
+    session=null;
+    observer.disconnect();
+    frame.removeEventListener('load',loadFrame);
+    doc?.removeEventListener('click',onDate,true);
+    doc?.getElementById(id)?.remove();
+    doc?.documentElement?.removeAttribute('data-duo-full');
+    style.textContent='';
+    if(active()===frame)toggle(frame);
+  }
   const active=()=>document.fullscreenElement || document.webkitFullscreenElement;
   function note(f,msg){
+    if(session?.frame!==f)return;
     const label=document.querySelector('#'+id+'-controls small');
     if(label) label.textContent=msg;
     const d=f.contentDocument;
@@ -103,6 +120,7 @@
     if(enabled && !active() && !pending.has(f)) toggle(f);
   }
   async function toggle(f){
+    const current=session;
     try{
       if(active()===f){
         await (document.exitFullscreen||document.webkitExitFullscreen).call(document);
@@ -117,7 +135,7 @@
       try { await request.call(f); } finally { pending.delete(f); }
       syncFull();
       setTimeout(()=>{
-        if(!f.closest('dialog[open]'))return;
+        if(!current || session!==current || !f.closest('dialog[open]'))return;
         syncFull();
         if(active()!==f && !entered.has(f)) note(f,'未进入全屏，请点首页日期重试');
       },700);
@@ -125,56 +143,30 @@
   }
   const entered=new WeakSet();
   function syncFull(){
-    const f=document.querySelector('#sttts-panel iframe');
+    const f=session?.frame;
     if(!f)return;
     const full=active()===f;
     if(full) entered.add(f);
     f.contentDocument?.documentElement?.toggleAttribute('data-duo-full',enabled && full);
   }
-  const bound=new WeakSet();
-  const seen = new WeakSet();
-  function apply(frame) {
-    try {
-      const d = frame.contentDocument;
-      if (!d?.head) return;
-      syncFull();
-      if(!bound.has(d)){
-        bound.add(d);
-        d.addEventListener('click',e=>{
-          if(enabled && !active() && e.target.closest?.('.home .clock-block .home-date')) enter(frame);
-        },true);
-      }
-      const prev = d.getElementById(id);
-      if (!enabled) { prev?.remove(); return; }
-      if (prev) return;
-      const s = d.createElement("style");
-      s.id = id;
-      s.textContent = inner;
-      d.head.append(s);
-    } catch { /* Leave inaccessible frames untouched. */ }
-  }
-  function discover() {
-    mount();
-    const frame = document.querySelector('#sttts-panel iframe');
-    if (!frame) return;
-    if (seen.has(frame)) { apply(frame); return; }
-    seen.add(frame);
-    const dialog=frame.closest('dialog');
-    if(dialog && dialog.nodeType===1){
-      const onOpen=()=>{
-        if(!dialog.open)return;
-        settle();
-
-      };
-      new MutationObserver(onOpen).observe(dialog,{attributes:true,attributeFilter:['open']});
-      onOpen();
+  function apply(frame){
+    if(session?.frame!==frame)return;
+    const d=frame.contentDocument;
+    if(!d?.head)return;
+    session.doc=d;
+    d.addEventListener('click',onDate,true);
+    if(!d.getElementById(id)){
+      const sheet=d.createElement('style');
+      sheet.id=id;sheet.textContent=inner;d.head.append(sheet);
     }
-    frame.closest('dialog')?.addEventListener('close',()=>{if(active()===frame)toggle(frame);});
-    frame.addEventListener("load", () => apply(frame));
-    apply(frame);
+    syncFull();
+  }
+  function discover(){
+    mount();
+    if(session && (!session.dialog.open || !session.frame.isConnected))reset();
   }
   function fit() {
-    if (!enabled) { style.textContent = ""; return; }
+    if (!enabled) return;
     if(document.hidden)return;
     const v = window.visualViewport;
     const use = v && Math.abs(v.scale - 1) < .01 && v.width && v.height;
@@ -191,6 +183,7 @@
     `;
   }
   new MutationObserver(records => {
+    if(session && !session.frame.isConnected)reset();
     if(records.some(r=>Array.from(r.addedNodes).some(n=>n.nodeType===1 && (n.matches('#extensions_settings,#sttts-panel,iframe') || n.querySelector('#extensions_settings,#sttts-panel'))))) discover();
   }).observe(document.body,{childList:true,subtree:true});
   let timer;
@@ -207,7 +200,7 @@
   for(const event of ['fullscreenchange','webkitfullscreenchange']) document.addEventListener(event,()=>{syncFull();settle();});
   let suspended=false;
   function leaveOwnFullscreen(){
-    const f=document.querySelector('#sttts-panel iframe');
+    const f=session?.frame;
     if(f && active()===f)toggle(f);
   }
   function suspend(){suspended=true;leaveOwnFullscreen();}
