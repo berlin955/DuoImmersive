@@ -58,12 +58,14 @@
   }
   `;
   let enabled=false, session=null;
+  let compatibility=false;
+  try {compatibility=localStorage.getItem(id+'-compat')==='1';}catch{}
   function mount(){
     const target=document.querySelector('#extensions_settings');
     if(!target || document.getElementById(id+'-controls')) return;
     const box=document.createElement('div');
     box.id=id+'-controls';
-    box.innerHTML='<div style="padding:10px 4px"><b>Duo 1.7.0 · 独立入口</b><button type="button" class="menu_button" style="width:auto">全屏打开 Duo</button><button type="button" class="menu_button" style="width:auto" data-window>窗口打开 Duo</button><small role="status"></small></div>';
+    box.innerHTML='<div style="padding:10px 4px"><b>Duo 1.8.0 · 独立入口</b><button type="button" class="menu_button" style="width:auto">全屏打开 Duo</button><button type="button" class="menu_button" style="width:auto" data-window>窗口打开 Duo</button><label class="checkbox_label"><input type="checkbox">后台黑屏兼容模式（切后台退出全屏）</label><small role="status"></small></div>';
     function launchDuo(wantFull){
       const status=box.querySelector('small');
       status.textContent='';
@@ -87,6 +89,9 @@
     }
     box.querySelector("button").onclick=()=>launchDuo(true);
     box.querySelector("[data-window]").onclick=()=>launchDuo(false);
+    const opt=box.querySelector('input');
+    opt.checked=compatibility;
+    opt.onchange=()=>{compatibility=opt.checked;try{localStorage.setItem(id+'-compat',compatibility?'1':'0');}catch{}};
     target.prepend(box);
   }
   function loadFrame(){if(session)apply(session.frame);}
@@ -97,6 +102,7 @@
     if(!session)return;
     const {frame,observer,doc}=session;
     enabled=false;
+    clearRecovery(session);
     session=null;
     observer.disconnect();
     frame.removeEventListener('load',loadFrame);
@@ -136,7 +142,7 @@
       if(pending.has(f)) return;
       pending.add(f);
       try { await request.call(f); } finally { pending.delete(f); }
-      if(session!==current || document.hidden){if(active()===f && (!session || session===current))toggle(f);return;}
+      if(session!==current || (document.hidden && compatibility)){if(active()===f && (!session || session===current))toggle(f);return;}
       syncFull();
       setTimeout(()=>{
         if(document.hidden || !current || session!==current || !f.closest('dialog[open]'))return;
@@ -150,7 +156,11 @@
     const f=session?.frame;
     if(!f)return;
     const full=active()===f;
-    if(full) entered.add(f);
+    if(full){
+      entered.add(f);
+      session.wasFull=true;
+      clearRecovery(session);
+    }
     f.contentDocument?.documentElement?.toggleAttribute('data-duo-full',enabled && full);
   }
   function apply(frame){
@@ -202,17 +212,41 @@
   window.visualViewport?.addEventListener("resize",fit);
   window.visualViewport?.addEventListener("scroll",fit);
   for(const event of ['fullscreenchange','webkitfullscreenchange']) document.addEventListener(event,()=>{syncFull();settle();});
+  function clearRecovery(s){
+    clearTimeout(s.dismiss);
+    s.restore?.remove();
+    s.restore=null;
+  }
+  function recover(s){
+    if(!s || s!==session || !s.dialog.open || document.hidden || active() || !s.wasFull || s.restore)return;
+    const button=document.createElement('button');
+    button.type='button';
+    button.textContent='恢复全屏';
+    button.style.cssText='position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#172031ee;color:#fff;border:1px solid #ffffff50;border-radius:22px;padding:10px 18px;font-size:15px;white-space:nowrap';
+    button.onclick=()=>{clearRecovery(s);if(session===s)enter(s.frame);};
+    s.restore=button;
+    s.dialog.append(button);
+    s.dismiss=setTimeout(()=>clearRecovery(s),6500);
+  }
   let suspended=false;
   function leaveOwnFullscreen(){
     const f=session?.frame;
     if(f && active()===f)toggle(f);
   }
-  function suspend(){suspended=true;leaveOwnFullscreen();}
+  function suspend(){
+    if(suspended)return;
+    suspended=true;
+    if(!session)return;
+    if(active()===session.frame)session.wasFull=true;
+    clearRecovery(session);
+    if(compatibility)leaveOwnFullscreen();
+  }
   function resume(){
     if(document.hidden)return;
-    if(suspended)leaveOwnFullscreen();
+    const previous=suspended?session:null;
     suspended=false;
     discover();syncFull();settle();
+    if(previous)setTimeout(()=>recover(previous),450);
   }
   document.addEventListener('visibilitychange',()=>document.hidden?suspend():resume());
   window.addEventListener('pagehide',suspend);
