@@ -27,32 +27,32 @@
   }
   html body #root .stage .device {flex:1 1 auto!important;aspect-ratio:auto!important}
   /* Reserve space inside each page, preserving the original scroll snap width. */
-  @media (max-width:540px) and (max-aspect-ratio:4/5) and (min-height:400px),
+  @media (max-width:540px) and (min-aspect-ratio:13/20) and (max-aspect-ratio:4/5) and (min-height:400px),
          (orientation:landscape) and (min-width:541px) and (min-height:320px) {
-    html body .screen .home {--rail:min(16vw,74px,15vh);--gap:min(2.4vw,12px);--side:calc(var(--rail) + 2 * var(--gap));--tile:min(10.4vw,46px,10vh)}
-    html body .screen .home .home-page,html body .screen .home .today-page {
+    html[data-duo-full] body .screen .home {--rail:min(16vw,74px,15vh);--gap:min(2.4vw,12px);--side:calc(var(--rail) + 2 * var(--gap));--tile:min(10.4vw,46px,10vh)}
+    html[data-duo-full] body .screen .home .home-page,html[data-duo-full] body .screen .home .today-page {
       box-sizing:border-box!important;padding-right:var(--side)!important;padding-top:max(44px,env(safe-area-inset-top,0px))!important;padding-bottom:38px!important
     }
-    html body .screen .home .today-page {padding-left:10px!important}
-    html body .screen .home .today-top {margin-right:4px!important}
-    html body .screen .home .apps-grid {grid-template-columns:repeat(4,minmax(0,1fr))!important;padding-inline:2vw!important;column-gap:0!important;row-gap:clamp(10px,2vh,18px)!important}
-    html body .screen .home .apps-grid .icon-tile {width:min(13vw,60px)!important;height:min(13vw,60px)!important;border-radius:30%!important}
-    html body .screen .home .app-label {max-width:100%;overflow:hidden;text-overflow:ellipsis}
-    html body .screen .home .widgets {padding-inline:2vw;gap:2vw;grid-template-columns:repeat(2,minmax(0,1fr))}
-    html body .screen .home .widget {min-width:0;padding-inline:8px;overflow:hidden}
-    html body .screen .home .home-foot {height:28px!important;overflow:visible!important;pointer-events:none!important}
-    html body .screen .home .dots {margin-right:var(--side)}
-    html body .screen .home .phone-dock {
+    html[data-duo-full] body .screen .home .today-page {padding-left:10px!important}
+    html[data-duo-full] body .screen .home .today-top {margin-right:4px!important}
+    html[data-duo-full] body .screen .home .apps-grid {grid-template-columns:repeat(4,minmax(0,1fr))!important;padding-inline:2vw!important;column-gap:0!important;row-gap:clamp(10px,2vh,18px)!important}
+    html[data-duo-full] body .screen .home .apps-grid .icon-tile {width:min(13vw,60px)!important;height:min(13vw,60px)!important;border-radius:30%!important}
+    html[data-duo-full] body .screen .home .app-label {max-width:100%;overflow:hidden;text-overflow:ellipsis}
+    html[data-duo-full] body .screen .home .widgets {padding-inline:2vw;gap:2vw;grid-template-columns:repeat(2,minmax(0,1fr))}
+    html[data-duo-full] body .screen .home .widget {min-width:0;padding-inline:8px;overflow:hidden}
+    html[data-duo-full] body .screen .home .home-foot {height:28px!important;overflow:visible!important;pointer-events:none!important}
+    html[data-duo-full] body .screen .home .dots {margin-right:var(--side)}
+    html[data-duo-full] body .screen .home .phone-dock {
       position:absolute!important;right:var(--gap)!important;bottom:23vh!important;
       width:var(--rail)!important;height:40vh!important;box-sizing:border-box!important;
       display:grid!important;grid-template-columns:1fr!important;grid-template-rows:repeat(4,minmax(0,1fr))!important;
       gap:0!important;place-items:stretch!important;padding:1vh 0!important;margin:0!important;border-radius:calc(var(--rail)*.35)!important
     }
-    html body .screen .home:not([data-today]) .phone-dock {pointer-events:auto!important}
-    html body .screen .home .phone-dock .app-icon {min-height:0!important;height:100%!important;width:100%!important;justify-content:center!important;padding:0!important}
-    html body .screen .home .phone-dock .icon-tile {width:min(var(--tile),9vh)!important;height:min(var(--tile),9vh)!important;border-radius:25%!important}
-    html body .screen .home .phone-dock .icon-tile svg {max-width:85%;max-height:85%}
-    html body .screen .home .home-close {right:var(--side)!important;top:4px!important}
+    html[data-duo-full] body .screen .home:not([data-today]) .phone-dock {pointer-events:auto!important}
+    html[data-duo-full] body .screen .home .phone-dock .app-icon {min-height:0!important;height:100%!important;width:100%!important;justify-content:center!important;padding:0!important}
+    html[data-duo-full] body .screen .home .phone-dock .icon-tile {width:min(var(--tile),9vh)!important;height:min(var(--tile),9vh)!important;border-radius:25%!important}
+    html[data-duo-full] body .screen .home .phone-dock .icon-tile svg {max-width:85%;max-height:85%}
+    html[data-duo-full] body .screen .home .home-close {right:var(--side)!important;top:4px!important}
     html[data-duo-full] body .screen .home .today-page {padding-top:58px!important}
     html[data-duo-full] body .screen .home .home-page {padding-top:54px!important}
   }
@@ -63,8 +63,8 @@
     if(!target || document.getElementById(id+'-controls')) return;
     const box=document.createElement('div');
     box.id=id+'-controls';
-    box.innerHTML='<div style="padding:10px 4px"><b>Duo 1.6.0 · 独立入口</b><button type="button" class="menu_button" style="width:auto">打开 Duo 沉浸版</button><small role="status"></small></div>';
-    box.querySelector('button').onclick=()=>{
+    box.innerHTML='<div style="padding:10px 4px"><b>Duo 1.7.0 · 独立入口</b><button type="button" class="menu_button" style="width:auto">全屏打开 Duo</button><button type="button" class="menu_button" style="width:auto" data-window>窗口打开 Duo</button><small role="status"></small></div>';
+    function launchDuo(wantFull){
       const status=box.querySelector('small');
       status.textContent='';
       const launch=document.getElementById('sttts-open');
@@ -83,7 +83,10 @@
       observer.observe(dialog,{attributes:true,attributeFilter:['open'],attributeOldValue:true});
       frame.addEventListener('load',loadFrame);
       apply(frame);settle();
-    };
+      if(wantFull)enter(frame);
+    }
+    box.querySelector("button").onclick=()=>launchDuo(true);
+    box.querySelector("[data-window]").onclick=()=>launchDuo(false);
     target.prepend(box);
   }
   function loadFrame(){if(session)apply(session.frame);}
@@ -133,9 +136,10 @@
       if(pending.has(f)) return;
       pending.add(f);
       try { await request.call(f); } finally { pending.delete(f); }
+      if(session!==current || document.hidden){if(active()===f && (!session || session===current))toggle(f);return;}
       syncFull();
       setTimeout(()=>{
-        if(!current || session!==current || !f.closest('dialog[open]'))return;
+        if(document.hidden || !current || session!==current || !f.closest('dialog[open]'))return;
         syncFull();
         if(active()!==f && !entered.has(f)) note(f,'未进入全屏，请点首页日期重试');
       },700);
